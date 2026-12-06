@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Christmas Tree</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #030712; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Rotating 3D ASCII Christmas tree with lights and snow"></canvas>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+let W, H, S;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  S = Math.min(W / 460, H / 640);   // scale to fit any screen
+}
+addEventListener("resize", resize);
+resize();
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const points = [];
+
+function add(x, y, z, ch, hue, sat, light, size, glow = false) {
+  points.push({ x, y, z, ch, hue, sat, light, size, glow, phase: rand(0, 6.28) });
+}
+
+// Branches: tiers of boughs that droop and curl up at the tips
+const TIERS = 17;
+for (let t = 0; t < TIERS; t++) {
+  const k = t / (TIERS - 1);          // 0 = top, 1 = bottom
+  const y = 40 + k * 400;
+  const reach = 18 + k * 162;
+  const boughs = Math.round(6 + k * 8);
+  for (let b = 0; b < boughs; b++) {
+    const angle = (b / boughs) * Math.PI * 2 + t * 0.7 + rand(-0.15, 0.15);
+    const len = reach * rand(0.82, 1.08);
+    const needles = Math.round(10 + len * 0.45);
+    for (let n = 0; n < needles; n++) {
+      const f = Math.sqrt(Math.random());   // denser near the tips
+      const a = angle + rand(-0.22, 0.22) * (1.1 - f * 0.5);
+      const droop = f * f * 30 - Math.pow(f, 6) * 14;
+      add(Math.cos(a) * len * f, y + droop + rand(-6, 6), Math.sin(a) * len * f,
+          pick(["*", "^", "v", "<", ">", "\"", "'", "#"]),
+          rand(118, 150), 60, 14 + f * 24 + rand(-4, 6), 12);
+    }
+  }
+}
+
+// Trunk
+for (let i = 0; i < 260; i++) {
+  const a = rand(0, 6.28);
+  add(Math.cos(a) * 20, rand(420, 500), Math.sin(a) * 20,
+      pick(["|", "#", "H"]), 25, 50, rand(18, 34), 14);
+}
+
+// Spiral string of fairy lights
+for (let i = 0; i < 150; i++) {
+  const k = i / 149;
+  const a = k * Math.PI * 14;
+  const r = 20 + k * 160;
+  add(Math.cos(a) * r, 55 + k * 390 + Math.sin(i) * 4, Math.sin(a) * r,
+      "•", 42, 100, 70, 15, true);
+}
+
+// Baubles
+for (let i = 0; i < 55; i++) {
+  const k = Math.sqrt(rand(0.03, 1));
+  const a = rand(0, 6.28);
+  const r = (18 + k * 162) * 0.95;
+  add(Math.cos(a) * r, 55 + k * 400, Math.sin(a) * r,
+      "@", pick([0, 210, 45, 320]), 90, 58, 18, true);
+}
+
+const snow = Array.from({ length: 220 }, () => ({
+  x: Math.random(), y: Math.random(), speed: rand(0.02, 0.08),
+  size: rand(8, 16), ch: pick([".", "*", "·", "+"])
+}));
+
+// Change the secret messages here
+const MESSAGES = [
+  "Wishing you a Christmas full of joy! May your days be bright, your heart be light, and every small moment give you a reason to smile.",
+  "May peace fill your home this Christmas. I hope you find time to rest, share a warm meal, and enjoy being close to the people who matter most.",
+  "You are loved more than you know. Thank you for your kindness and for being you. May this season give back all the warmth you share with others.",
+  "May hope shine for you like the star on this tree. Whatever this year brought, I wish you new courage, good health, and happy surprises ahead."
+];
+
+let hitBoxes = [];     // gift positions on screen
+let opened = null;     // message being shown
+
+const giftAt = e => hitBoxes.find(g =>
+  e.clientX >= g.x1 && e.clientX <= g.x2 && e.clientY >= g.y1 && e.clientY <= g.y2);
+
+// Click a gift to open it, click anywhere to close
+canvas.addEventListener("click", e => {
+  opened = opened ? null : giftAt(e)?.message ?? null;
+});
+canvas.addEventListener("mousemove", e => {
+  canvas.style.cursor = opened || giftAt(e) ? "pointer" : "default";
+});
+
+function drawMessage() {
+  const w = 380 * S, lineH = 25 * S, x = W / 2;
+
+  // Wrap the message into lines that fit the card
+  ctx.font = `bold ${17 * S}px "Courier New", monospace`;
+  const lines = [""];
+  for (const word of opened.split(" ")) {
+    const last = lines[lines.length - 1];
+    const test = last ? last + " " + word : word;
+    if (last && ctx.measureText(test).width > w - 40 * S) lines.push(word);
+    else lines[lines.length - 1] = test;
+  }
+
+  const h = lines.length * lineH + 130 * S;
+  const y = (H - h) / 2;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#fffaf0";
+  ctx.fillRect(x - w / 2, y, w, h);
+  ctx.strokeStyle = "#b02a37";
+  ctx.lineWidth = 6 * S;
+  ctx.strokeRect(x - w / 2, y, w, h);
+
+  ctx.fillStyle = "#b02a37";
+  lines.forEach((line, i) => ctx.fillText(line, x, y + 80 * S + i * lineH));
+  ctx.font = `${34 * S}px serif`;
+  ctx.fillText("🎁", x, y + 38 * S);
+  ctx.fillStyle = "#666";
+  ctx.font = `${13 * S}px "Courier New", monospace`;
+  ctx.fillText("tap to close", x, y + h - 24 * S);
+}
+
+// 3D gift. x = center of front face, bottom = base line,
+// w/h = front size, d = depth, hue = paper color
+function drawGift(x, bottom, w, h, d, hue, ribbon, message) {
+  w *= S; h *= S; d *= S;
+  const l = x - w / 2, r = x + w / 2, t = bottom - h;
+  const dx = d, dy = -d * 0.6, mx = dx / 2, my = t + dy / 2;
+  const paper = light => `hsl(${hue} 75% ${light}%)`;
+  const shape = (fill, ...pts) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  const front = ctx.createLinearGradient(l, t, r, bottom);
+  front.addColorStop(0, paper(55));
+  front.addColorStop(1, paper(30));
+
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(x + mx, bottom, w * 0.75, d * 0.45, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fill();
+
+  // Front, side, top
+  shape(front, [l, t], [r, t], [r, bottom], [l, bottom]);
+  shape(paper(22), [r, t], [r + dx, t + dy], [r + dx, bottom + dy], [r, bottom]);
+  shape(paper(66), [l, t], [l + dx, t + dy], [r + dx, t + dy], [r, t]);
+
+  // Ribbons
+  const rw = w * 0.16, e = rw / 2;
+  shape(ribbon, [x - e, t], [x + e, t], [x + e, bottom], [x - e, bottom]);
+  shape(ribbon, [x - e, t], [x - e + dx, t + dy], [x + e + dx, t + dy], [x + e, t]);
+  shape(ribbon, [l + mx - 3 * S, my + 2 * S], [l + mx + 3 * S, my - 2 * S],
+                [r + mx + 3 * S, my - 2 * S], [r + mx - 3 * S, my + 2 * S]);
+  shape(ribbon, [r + mx - 3 * S, my + 2 * S], [r + mx + 3 * S, my - 2 * S],
+                [r + mx + 3 * S, my + h - 2 * S], [r + mx - 3 * S, my + h + 2 * S]);
+
+  // Bow
+  const bx = x + mx, size = w * 0.28;
+  ctx.strokeStyle = ribbon;
+  ctx.lineWidth = rw * 0.55;
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(bx, my);
+    ctx.bezierCurveTo(bx + side * size * 0.4, my - size * 1.1,
+                      bx + side * size * 1.5, my - size * 0.4, bx, my);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(bx, my, rw * 0.45, 0, Math.PI * 2);
+  ctx.fillStyle = ribbon;
+  ctx.fill();
+
+  // Remember where this gift is, for clicking
+  hitBoxes.push({ message, x1: l, x2: r + dx, y1: t + dy - size, y2: bottom });
+}
+
+// Background music: "Jingle Bells" (1857, public domain)
+const NOTES = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 };
+// note + length in beats
+const SONG = ("E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 " +
+              "F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 " +
+              "E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 " +
+              "F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4").split(" ");
+const BEAT = 0.27;   // seconds per beat (smaller = faster)
+
+let audio = null, musicOn = true;
+
+function playSong() {
+  let t = audio.currentTime + 0.1;
+  for (const note of SONG) {
+    const length = parseFloat(note.slice(1)) * BEAT;
+    const osc = audio.createOscillator();
+    const vol = audio.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = NOTES[note[0]];
+    vol.gain.setValueAtTime(0.0001, t);
+    vol.gain.exponentialRampToValueAtTime(0.15, t + 0.02);
+    vol.gain.exponentialRampToValueAtTime(0.0001, t + length * 0.95);
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + length);
+    t += length;
+  }
+  // Repeat (timed on the audio clock so pausing works)
+  const timer = audio.createOscillator();
+  timer.onended = playSong;
+  timer.start();
+  timer.stop(t + 1);
+}
+
+// Browsers only allow sound after the first tap
+function startMusic() {
+  if (audio) return;
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  playSong();
+}
+
+const button = document.createElement("button");
+button.textContent = "♪ Play music";
+button.style.cssText = "position:fixed;top:12px;right:12px;padding:8px 14px;" +
+  "background:#b02a37;color:#fff;border:1px solid #ffd60a;border-radius:6px;cursor:pointer";
+document.body.appendChild(button);
+
+button.addEventListener("click", () => {
+  if (!audio) startMusic();
+  else if ((musicOn = !musicOn)) audio.resume();
+  else audio.suspend();
+  button.textContent = musicOn ? "♪ Music off" : "♪ Play music";
+});
+canvas.addEventListener("click", () => {
+  if (!audio) { startMusic(); button.textContent = "♪ Music off"; }
+});
+
+let last = 0;
+function frame(ms) {
+  const time = ms / 1000;
+  const dt = Math.min((ms - last) / 1000, 0.05);
+  last = ms;
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#030712");
+  bg.addColorStop(1, "#14233f");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const cx = W / 2;
+  const top = (H - 600 * S) / 2 + 40 * S;
+  const cos = Math.cos(time * 0.35), sin = Math.sin(time * 0.35);
+
+  // Rotate every point, then draw back to front
+  const view = points.map(p => ({
+    p, x: p.x * cos - p.z * sin, z: p.x * sin + p.z * cos
+  })).sort((a, b) => a.z - b.z);
+
+  for (const { p, x, z } of view) {
+    const persp = 800 / (800 - z);
+    const depth = (z + 190) / 380;      // 0 = back, 1 = front
+    const px = cx + x * persp * S;
+    const py = top + (250 + (p.y - 250) * persp) * S;
+    const twinkle = p.glow ? 0.75 + 0.25 * Math.sin(time * 3 + p.phase) : 1;
+    const light = p.light * (0.45 + depth * 0.75) * twinkle;
+
+    ctx.font = `bold ${p.size * persp * S}px "Courier New", monospace`;
+    ctx.fillStyle = `hsl(${p.hue} ${p.sat}% ${light}%)`;
+    ctx.shadowColor = `hsl(${p.hue} 100% 60%)`;
+    ctx.shadowBlur = p.glow ? 14 * depth * twinkle : 0;
+    ctx.fillText(p.ch, px, py);
+  }
+
+  // Star
+  ctx.shadowColor = "#ffd60a";
+  ctx.shadowBlur = 30 + 10 * Math.sin(time * 2);
+  ctx.fillStyle = "#ffe566";
+  ctx.font = `${48 * S}px serif`;
+  ctx.fillText("★", cx, top + 22 * S);
+
+  // Gifts under the tree
+  hitBoxes = [];
+  ctx.shadowBlur = 0;
+  drawGift(cx - 125 * S, top + 520 * S, 74, 58, 24, 355, "#ffd166", MESSAGES[0]);
+  drawGift(cx + 100 * S, top + 518 * S, 88, 42, 28, 218, "#e5e7eb", MESSAGES[1]);
+  drawGift(cx - 48 * S, top + 524 * S, 52, 38, 18, 275, "#7ee8c9", MESSAGES[2]);
+  drawGift(cx + 22 * S, top + 524 * S, 46, 48, 16, 160, "#ff5c8a", MESSAGES[3]);
+
+  // Snow
+  ctx.fillStyle = "rgba(225, 238, 255, 0.75)";
+  for (const f of snow) {
+    f.y = (f.y + f.speed * dt) % 1;
+    ctx.font = `${f.size * S}px monospace`;
+    ctx.fillText(f.ch, f.x * W + Math.sin(time + f.y * 20) * 8, f.y * H);
+  }
+
+  ctx.fillStyle = "#ffd60a";
+  ctx.font = `bold ${28 * S}px "Courier New", monospace`;
+  ctx.fillText("Merry Christmas!", cx, top + 545 * S);
+
+  if (opened) drawMessage();
+  else {
+    ctx.fillStyle = "#dbeafe";
+    ctx.font = `${14 * S}px "Courier New", monospace`;
+    ctx.fillText("Tap a gift to open it", cx, top + 575 * S);
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
